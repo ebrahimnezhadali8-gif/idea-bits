@@ -1,39 +1,28 @@
-# Build Toman Stack
+Build a React 19 + TypeScript + Vite 7 component named "Toman Stack" (toman-stack). Use Three.js 0.187 directly and style the component with CSS Modules.
 
-Build a reusable React component named TomanStack and a live demo for it in the IdeaBits gallery. Toman Stack is a Persian, right-to-left amount input that uses animated 3D Iranian banknotes to visualize a simulated transfer. The reference behavior is simple. A small stack sits beside the amount, a higher amount sends loose notes drifting across the card, and submitting sweeps the visible money out of the card.
+This item requires:
+• A compact card around 440px wide. Put the amount field on the right, a small 3D banknote stack beside it on the left, three equal-width quick-add buttons below, and a full-width send button at the bottom. Keep a 12-digit amount and all controls usable at a 320px viewport, and keep the text readable over moving banknotes.
+• A persistent label «مبلغ به تومان» and an empty placeholder «۰». Use a text input with inputMode="numeric". Accept Latin, Persian, and Arabic-Indic digits when typing or pasting, strip separators, and reformat with Intl.NumberFormat('fa-IR'). Preserve the caret as grouping separators change and support Backspace and Delete across separators.
+• Store whole toman from 0 to 999,999,999,999. Use exactly three quick-add buttons labeled +۱۰۰٬۰۰۰, +۲۰۰٬۰۰۰, and +۵۰۰٬۰۰۰. Add each increment to the current amount, treat an empty field as zero, and clamp to the maximum. Use type="button" so they never submit the form.
+• Use a send icon and «ارسال [amount] تومان» on the submit button. Show «ارسال مبلغ» when empty, «در حال ارسال…» during the animation, and briefly show «ارسال شد ✓» afterward. Disable submit below 1,000 toman. During send, make the field read-only, disable quick-add, and prevent duplicate submits.
+• Expose optional defaultValue, onChange(amount), and onSend(amount) props. Normalize the initial value. Call onChange for input and quick-add updates. Call onSend once per valid submit with the original integer amount. Clear the field and call onChange(0) when the animation ends. Sending is a simulation.
+• Use local photos in notes/ for the 1,000, 2,000, 5,000, 10,000, 50,000, 100,000, 200,000, 500,000, and 1,000,000 toman denominations. Use Vite-compatible relative asset URLs. Where a photo contains multiple notes or has slanted edges, map the four corners of a single banknote to the plane's UVs.
+• Group the amount into 10,000,000-toman bundles and a remainder. Show at most six bundles. Split the remainder greedily from the largest to the smallest denomination. Show no banknotes below 1,000, while preserving the full amount in the field and callbacks.
+• Render banknotes as slightly curved, subdivided planes with sRGB textures. Give bundles layered edges and a paper wrap. Use a lit orthographic camera and a transparent antialiased canvas that covers the whole card behind the controls, clips to the card's rounded corners, and ignores pointer events. Resize it with ResizeObserver.
+• Animate arriving banknotes and scatter loose ones across the card as the amount grows. Scale particle count with the increase and cap it at 120. Let the notes drift, spin, and fade out. On send, animate every visible bundle and loose note, including those already in flight. Stagger their lift and rotation, sweep them past the card's upper-right edge, and clear them within about 1.6 seconds.
+• Lazy-load Three.js on mount, reuse geometry and textures, instance loose notes, cap pixel density at 2, and render on demand when idle. Release animation frames, observers, scene resources, and the renderer on teardown. Show a static cropped banknote preview if WebGL is unavailable.
 
-## Stack and deliverables
+Persian / RTL rules for all output:
+• Set dir="rtl" and use CSS logical properties for layout. Keep the amount's digits visually left-to-right within the RTL card.
+• Use the project's Vazirmatn Variable font with Tahoma and a system sans serif fallback. Use Inter for Latin gallery labels. Avoid letter-spacing on Persian text.
+• Use Persian digits (۰–۹), thousands separator «٬» (U+066C), and the unit «تومان» after an amount where displayed. Keep all visible UI copy in Persian and code identifiers in English.
+• Use CSS variables for light and dark surfaces, text, borders, and the blue primary action. Keep the compact send icon aligned with the label and mirror directional navigation icons in RTL.
+• Use a properly associated input label, descriptive accessible names for the quick-add buttons, visible focus rings, and keyboard support. Keep the amount input at least 16px on iOS to prevent Safari's focus zoom.
+• Honor prefers-reduced-motion by skipping the banknote flight and using a brief send state.
 
-- Use React 19, React DOM, TypeScript, Vite 7 with the React plugin, Three.js 0.187, @types/three, and CSS Modules. Use Three.js directly for the scene. The component should work without extra UI or animation libraries.
-- Place the reusable component, money helpers, Three.js scene, particle renderer, CSS Module, banknote images, and usage README in ideas/toman-stack/. Export TomanStack and its props from index.ts.
-- Use local Vazirmatn Variable for Persian typography and Inter Variable for the gallery's Latin labels. Provide Tahoma and a system sans serif fallback so the copied component works without the gallery fonts.
-- Keep the Vite gallery deployable as a static site below a path such as /idea-bits/. Set a relative Vite base and use #/toman-stack as the direct link. Initialize the demo with 20,000,000 toman. Offer a light and dark theme and display a Persian notice outside the component explaining that send is a simulation.
-- Provide setup and copy instructions, including npm install three@0.187.0 and npm install -D @types/three@0.187.0. Let gallery visitors download the component and images as a ZIP using fflate. Include a usage example such as <TomanStack defaultValue={20_000_000} />.
-- Put AE Studio attribution in the gallery footer, linked to https://aliebrahimnezhad.ir/. Keep the component copy independent from the gallery and its branding.
-
-## Layout and interaction
-
-- Use a compact responsive card around 440 px wide on desktop, with rounded corners, a subtle border and shadow, an opaque light or dark surface, and a blue primary button. At 320 px viewport width, all controls and a 12-digit amount must fit. Use grid, CSS variables, container-relative sizing, and appropriate focus indicators.
-- In the top row, place the amount field on the right and its 3D preview on the left. Give the input a persistent label of «مبلغ به تومان» and an empty placeholder of «۰». Keep numbers visually left-to-right within the RTL card. Scale the typography for long values and keep the text readable while money moves behind it.
-- Put exactly three equal-width quick-add buttons under the field. Label them +۱۰۰٬۰۰۰, +۲۰۰٬۰۰۰, and +۵۰۰٬۰۰۰. Each click adds that integer amount to the current value in toman. They also work with an empty input. Give each a descriptive Persian accessible name, a touch-friendly target, and type="button".
-- Use a full-width submit button with a small send icon and «ارسال [amount] تومان». Use «ارسال مبلغ» when empty, «در حال ارسال…» while the animation runs, and briefly show «ارسال شد ✓» when it completes.
-- Use a text input with inputMode="numeric". Accept Latin, Persian, and Arabic-Indic digits and ignore separators. Format the display with Intl.NumberFormat('fa-IR'). Preserve the caret as grouping separators appear and handle Backspace and Delete at separator boundaries.
-- Store integer toman. The valid range is 0 through 999,999,999,999. Disable submit below 1,000. Prevent quick-add from exceeding the maximum. While sending, make the field read-only, disable quick-add, and prevent repeated submits.
-- Expose optional defaultValue, onChange(amount), and onSend(amount) props. Treat defaultValue as an initial value and normalize it to the supported range. Call onChange for input and quick-add updates. Call onSend once per valid submit with the original integer amount. When the animation ends, clear the field and call onChange(0). Let the user immediately type or use a quick-add button for the next amount. Keep all transfer logic simulated.
-
-## Money and Three.js
-
-- Use the supplied local banknote photos under notes/. Name files by their value in toman and use Vite-compatible relative asset URLs. Support 1,000, 2,000, 5,000, 10,000, 50,000, 100,000, 200,000, 500,000, and 1,000,000 toman. For photos with multiple notes or slanted edges, map the four corners of a single banknote to the plane's UVs. Preserve the photographed design and crop.
-- Split the amount into 10,000,000-toman bundles plus a remainder. Show at most six bundles. Decompose the remainder greedily from the largest to the smallest denomination. For amounts below 1,000, show no banknote. Retain any remainder below 1,000 in the displayed amount and callbacks.
-- Use curved, subdivided planes with sRGB banknote textures. Offset and rotate loose notes slightly to show thickness and make larger bundles with layered edges, a wrap, and softer shadows. Use a lit orthographic scene and a transparent antialiased renderer.
-- Let the canvas cover the entire card behind the controls and disable pointer events on it. Keep the resting pile framed in the small preview area beside the input. Clip the canvas at the card's rounded boundary and update the camera and renderer with ResizeObserver.
-- Animate the arrival of newly added sheets. On meaningful increases, send decorative loose notes across the card. Use mixed denominations appropriate to the current amount, more notes for larger increases, and cap the decorative particles at 120. Let them fall, spin, drift and fade as they leave the frame. The decorative particles are symbolic and do not alter the amount.
-- On submit, pick up whichever notes are visible at the time, including those still mid-flight. Stagger the loose notes and bundles as they lift, rotate and sweep off the upper-right edge. Keep the motion around 1.6 seconds in total.
-- Load Three.js when the component mounts. Share textures, reuse geometry and instance particle meshes. Cap pixel density at 2, render on demand when idle, and release animation frames, resize observers, meshes, materials, textures and the renderer on teardown. Respect prefers-reduced-motion with instant scene transitions and a brief send state. Show a static cropped banknote preview if WebGL is unavailable.
-
-## Verify the result
-
-- Run npm run build with TypeScript checking and test the Vite preview.
-- Check RTL entry, paste and editing with all three digit sets, long amounts, the maximum value, keyboard navigation and a 320 px viewport.
-- Start from an empty field and click all three quick-add buttons. The total must be ۸۰۰٬۰۰۰ تومان. Submit during the banknote animation, confirm only one callback fires, then add ۲۰۰٬۰۰۰ to the cleared field.
-- Test light and dark themes, reduced motion and a browser without WebGL. Confirm that ZIP download includes the assets and that the copied component can run in a plain Vite React TypeScript app.
+Output:
+• Put the reusable code in ideas/toman-stack/ with TomanStack.tsx, index.ts, money.ts, scene.ts, scatter.ts, stack.module.css, notes/, and README.md. Export TomanStack and TomanStackProps from index.ts.
+• Keep component dependencies to React and Three.js. Document npm install three@0.187.0, npm install -D @types/three@0.187.0, and a short usage example such as <TomanStack defaultValue={20_000_000} />.
+• Add a light and dark IdeaBits demo with a 20,000,000-toman starting value, a Persian simulation notice, and AE Studio attribution in the gallery footer linking to https://aliebrahimnezhad.ir/. Use a relative Vite base and the #/toman-stack route for static hosting.
+• Add «پرامپت» and «سورس کد» tabs under «راهنمای استفاده». Let users copy the full prompt in one action. Put the setup instructions, usage example, and component ZIP with images in the source tab. Use fflate for ZIP creation in the gallery.
+• Run npm run build and verify the demo at 320px, input with all three digit sets, keyboard navigation, the maximum amount, both themes, reduced motion, and the WebGL fallback. From an empty input, all three quick-adds should total ۸۰۰٬۰۰۰ تومان. Submit during the scatter, verify one send callback, then add ۲۰۰٬۰۰۰ to the cleared field. Check that the ZIP runs in a plain Vite React TypeScript app.
