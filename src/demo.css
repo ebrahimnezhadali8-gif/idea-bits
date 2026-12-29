@@ -103,6 +103,21 @@ h2 { font-size: 20px; margin: 0 0 24px }
 .close { float: left; font: 24px Arial; padding: 0 9px; height: 34px }
 .download { background: #1164f9; border: 0; color: white }
 pre { text-align: left; background: var(--bg); border-radius: 10px; padding: 12px; overflow: auto; line-height: 1.7 }
+.guide { width: min(660px, 94vw) }
+.guide-tabs { display: flex; gap: 6px; padding: 4px; background: var(--bg); border-radius: 12px }
+.guide-tabs button { flex: 1; background: transparent; border-color: transparent; border-radius: 9px }
+.guide-tabs button[aria-selected="true"] { background: var(--surface); border-color: var(--stroke); font-weight: 750 }
+.prompt-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-block: 14px 10px }
+.prompt-toolbar span { color: var(--sub); font-size: 13px }
+.prompt-text {
+  margin: 0;
+  max-height: min(49dvh, 500px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  font-size: 13px;
+}
+.guide :focus-visible { outline: 2px solid #6199fa; outline-offset: 2px }
 @media(max-width: 560px) {
   .choose { padding: 8px; margin: 0; gap: 4px }
   .choose span { display: none }

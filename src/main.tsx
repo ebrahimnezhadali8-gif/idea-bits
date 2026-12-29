@@ -8,6 +8,9 @@ import './demo.css'
 function Demo() {
   const picker = useRef<HTMLDialogElement>(null)
   const guide = useRef<HTMLDialogElement>(null)
+  const promptText = useRef<HTMLPreElement>(null)
+  const [guideTab, setGuideTab] = useState<'prompt' | 'source'>('prompt')
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
   const [idea, setIdea] = useState(currentIdea)
   useEffect(() => {
     function navigate() {
@@ -45,7 +48,12 @@ function Demo() {
         <button className="theme" aria-label={dark ? 'حالت روشن' : 'حالت تاریک'} onClick={() => setDark(!dark)}>
           <svg viewBox="0 0 24 24">{dark ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></> : <path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>}</svg>
         </button>
-        <button onClick={() => guide.current?.showModal()}>
+        <button onClick={() => {
+          setGuideTab('prompt')
+          setCopyStatus('idle')
+          setError(false)
+          guide.current?.showModal()
+        }}>
           <svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
           راهنمای استفاده
         </button>
@@ -75,25 +83,67 @@ function Demo() {
         )}
       </article>
     </dialog>
-    <dialog ref={guide} aria-labelledby="guide-title" onClick={e => {
+    <dialog className="guide" ref={guide} aria-labelledby="guide-title" onClick={e => {
       if (e.target === e.currentTarget) guide.current?.close()
     }}>
       <article>
         <button className="close" aria-label="بستن" onClick={() => guide.current?.close()}>×</button>
         <h2 id="guide-title">استفاده از <bdi>{idea.title}</bdi></h2>
-        <p>فایل ZIP رو باز کن و پوشه‌ی <bdi>{idea.slug}</bdi> رو داخل <bdi>src</bdi> پروژه‌ی React و TypeScript خودت بذار.</p>
-        <button className="download" onClick={async () => {
-          setError(false)
-          try {
-            const { download } = await import('./download')
-            await download(idea.slug)
-          } catch { setError(true) }
-        }}>دانلود سورس کامپوننت (ZIP)</button>
-        {error && <p role="alert">دانلود انجام نشد. دوباره امتحان کن.</p>}
-        <p>وابستگی‌ها رو در ریشه‌ی پروژه نصب کن.</p>
-        <pre dir="ltr">{idea.install}</pre>
-        <p>در <bdi>src/App.tsx</bdi> کامپوننت رو نمایش بده.</p>
-        <pre dir="ltr">{idea.example}</pre>
+        <div className="guide-tabs" role="tablist" aria-label="راهنمای استفاده" onKeyDown={event => {
+          const key = event.key
+          if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(key)) return
+          event.preventDefault()
+          const next = key === 'Home' ? 'prompt' : key === 'End' ? 'source' : guideTab === 'prompt' ? 'source' : 'prompt'
+          setGuideTab(next)
+          event.currentTarget.querySelector<HTMLButtonElement>('#guide-tab-' + next)?.focus()
+        }}>
+          {(['prompt', 'source'] as const).map(tab => (
+            <button key={tab} type="button" id={'guide-tab-' + tab} role="tab"
+              aria-controls={'guide-panel-' + tab} aria-selected={guideTab === tab}
+              tabIndex={guideTab === tab ? 0 : -1} onClick={() => setGuideTab(tab)}>
+              {tab === 'prompt' ? 'پرامپت' : 'سورس کد'}
+            </button>
+          ))}
+        </div>
+        <section id="guide-panel-prompt" role="tabpanel" aria-labelledby="guide-tab-prompt" hidden={guideTab !== 'prompt'}>
+          <div className="prompt-toolbar">
+            <button className="download" type="button" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(idea.prompt)
+                setCopyStatus('copied')
+              } catch {
+                const text = promptText.current
+                const selection = window.getSelection()
+                if (text && selection) {
+                  text.focus()
+                  const range = document.createRange()
+                  range.selectNodeContents(text)
+                  selection.removeAllRanges()
+                  selection.addRange(range)
+                }
+                setCopyStatus('manual')
+              }
+            }}>کپی پرامپت</button>
+            <span role="status">{copyStatus === 'copied' ? 'پرامپت کامل کپی شد' :
+              copyStatus === 'manual' ? 'متن رو با میانبر کپی دستگاهت کپی کن' : ''}</span>
+          </div>
+          <pre className="prompt-text" ref={promptText} dir="ltr" lang="en" tabIndex={0}>{idea.prompt}</pre>
+        </section>
+        <section id="guide-panel-source" role="tabpanel" aria-labelledby="guide-tab-source" hidden={guideTab !== 'source'}>
+          <p>فایل ZIP رو باز کن و پوشه‌ی <bdi>{idea.slug}</bdi> رو داخل <bdi>src</bdi> پروژه‌ی React و TypeScript خودت بذار.</p>
+          <button className="download" onClick={async () => {
+            setError(false)
+            try {
+              const { download } = await import('./download')
+              await download(idea.slug)
+            } catch { setError(true) }
+          }}>دانلود سورس کامپوننت (ZIP)</button>
+          {error && <p role="alert">دانلود انجام نشد. دوباره امتحان کن.</p>}
+          <p>وابستگی‌ها رو در ریشه‌ی پروژه نصب کن.</p>
+          <pre dir="ltr">{idea.install}</pre>
+          <p>در <bdi>src/App.tsx</bdi> کامپوننت رو نمایش بده.</p>
+          <pre dir="ltr">{idea.example}</pre>
+        </section>
       </article>
     </dialog>
   </main>
