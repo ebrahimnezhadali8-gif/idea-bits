@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { digits, format, fromInput, maxAmount, normalize, pilesFor, notes } from './money'
 import type { createScene } from './scene'
 import styles from './stack.module.css'
@@ -61,6 +61,7 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
   const busy = status === 'sending'
   const [draft, setDraft] = useState<number | null>(null)
   const shown = draft ?? amount
+  const pendingAmount = draft === null ? amount : fromInput(draft)
   const display = shown ? format(shown) : ''
 
   useEffect(() => {
@@ -78,12 +79,24 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
     return () => clearTimeout(timer)
   }, [status, onChange])
 
-  function change(next: number) {
+  const change = useCallback((next: number) => {
     if (next === amount) return
     setStatus('idle')
     setAmount(next)
     onChange?.(next)
-  }
+  }, [amount, onChange])
+
+  const commitDraft = useCallback(() => {
+    if (draft === null) return
+    setDraft(null)
+    change(fromInput(draft))
+  }, [change, draft])
+
+  useEffect(() => {
+    if (draft === null) return
+    const timer = window.setTimeout(commitDraft, 500)
+    return () => clearTimeout(timer)
+  }, [commitDraft, draft])
 
   useLayoutEffect(() => {
     if (caret.current === null) return
@@ -97,17 +110,17 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
 
   return <form className={styles.card} dir="rtl" lang="fa" onSubmit={event => {
     event.preventDefault()
-    if (busy || amount < 1000) return
-    setDraft(null)
+    if (busy || pendingAmount < 1000) return
+    commitDraft()
     setStatus('sending')
-    onSend?.(amount)
+    onSend?.(pendingAmount)
   }}>
     <Banknotes amount={amount} sending={status !== 'idle'} />
     <label className={styles.amount} style={{ fontSize: Math.min(9.6, 79 / Math.max(1, display.length)) + 'cqw' }}>
       <span className={styles.amountLabel}>مبلغ به تومان</span>
       <input ref={input} dir="ltr" size={1} type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
         aria-label="مبلغ به تومان" readOnly={busy} placeholder="۰" value={display}
-        onBlur={() => setDraft(null)}
+        onBlur={commitDraft}
         onFocus={e => e.currentTarget.select()}
         onChange={e => {
           const { value, selectionStart } = e.currentTarget
@@ -115,7 +128,6 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
           if (next === shown) return
           caret.current = digits(value.slice(selectionStart ?? value.length)).length
           setDraft(next)
-          change(fromInput(next))
         }}
         onKeyDown={e => {
           const field = e.currentTarget
@@ -128,15 +140,15 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
     </label>
     <div className={styles.quickAmounts} role="group" aria-label="افزایش مبلغ به تومان">
       {quickAmounts.map(increment => (
-        <button key={increment} type="button" disabled={busy || amount + increment > maxAmount}
+        <button key={increment} type="button" disabled={busy || pendingAmount + increment > maxAmount}
           aria-label={format(increment) + ' تومان به مبلغ اضافه کن'}
-          onClick={() => { setDraft(null); change(amount + increment) }}>
+          onClick={() => { setDraft(null); change(pendingAmount + increment) }}>
           <bdi dir="ltr">+ {format(increment)}</bdi>
         </button>
       ))}
     </div>
-    <button type="submit" className={styles.send} disabled={busy || amount < 1000}
-      data-empty={status === 'idle' && amount < 1000} aria-busy={busy} aria-live="polite">
+    <button type="submit" className={styles.send} disabled={busy || pendingAmount < 1000}
+      data-empty={status === 'idle' && pendingAmount < 1000} aria-busy={busy} aria-live="polite">
       {status === 'sending' ? 'در حال ارسال…' : status === 'done' ? 'ارسال شد ✓' :
         <>
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

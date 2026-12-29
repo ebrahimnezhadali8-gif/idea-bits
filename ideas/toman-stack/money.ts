@@ -7,7 +7,7 @@ export function digits(input: string) {
 
 export function normalize(value: number) {
   if (!Number.isFinite(value) || value <= 0) return 0
-  return Math.min(maxAmount, Math.floor(value / 1_000) * 1_000)
+  return Math.min(maxAmount, Math.round(value / 1_000) * 1_000)
 }
 
 // Short typed amounts are shorthand for thousands. Props use literal toman.
