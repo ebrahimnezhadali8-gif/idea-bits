@@ -1,10 +1,11 @@
 import * as THREE from 'three'
+import { maxAmount } from './money'
 
 const limit = 120
 const fadeSteps = 12
 function density(amount: number) {
   const levels = Math.max(0, Math.log10(amount / 10_000))
-  return Math.min(limit, Math.round(6 * levels + 5 * levels ** 2))
+  return Math.round(limit * (levels / Math.log10(maxAmount / 10_000)) ** 1.45)
 }
 
 type Bill = {
@@ -39,7 +40,7 @@ export function createScatter(
     let batch = batches.get(key)
     if (!batch) {
       const face = getFace(value)
-      const material = (face.material as THREE.MeshStandardMaterial).clone()
+      const material = (face.material as THREE.MeshBasicMaterial).clone()
       material.transparent = true
       material.depthWrite = false
       material.opacity = step / fadeSteps

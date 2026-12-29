@@ -1,4 +1,4 @@
-export const maxAmount = 999_999_999_999
+export const maxAmount = 9_999_000_000
 export const format = new Intl.NumberFormat('fa-IR').format
 
 export function digits(input: string) {
@@ -6,7 +6,13 @@ export function digits(input: string) {
 }
 
 export function normalize(value: number) {
-  return Number.isFinite(value) ? Math.min(maxAmount, Math.max(0, Math.trunc(value))) : 0
+  if (!Number.isFinite(value) || value <= 0) return 0
+  return Math.min(maxAmount, Math.floor(value / 1_000) * 1_000)
+}
+
+// Short typed amounts are shorthand for thousands. Props use literal toman.
+export function fromInput(value: number) {
+  return normalize(value < 1_000 ? value * 1_000 : value)
 }
 
 // Corners in source pixels, clockwise from top left. Some photos contain two notes.
@@ -28,11 +34,13 @@ const bundleNotes = [200_000, 100_000, 500_000, 1_000_000]
 
 export function pilesFor(amount: number) {
   const piles: Pile[] = []
-  // A fixed number of visible bundles keeps geometry bounded on large inputs.
-  const bundles = Math.min(6, Math.floor(amount / bundle))
-  for (let i = 0; i < bundles; i++) {
+  // Group whole bundles into visible piles without dropping any of their value.
+  const bundles = Math.floor(amount / bundle)
+  const groups = bundles <= 6 ? bundles : 6 + Math.floor(Math.log2(bundles / 6))
+  for (let i = 0; i < groups; i++) {
     const value = bundleNotes[i % bundleNotes.length]
-    piles.push({ value, count: bundle / value })
+    const size = Math.floor(bundles / groups) + (i < bundles % groups ? 1 : 0)
+    piles.push({ value, count: size * (bundle / value) })
   }
   let left = amount % bundle
   for (const { value } of notes) {

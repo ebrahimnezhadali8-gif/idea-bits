@@ -63,7 +63,7 @@ function faceGeometry(corners: number[] | undefined, w: number, h: number) {
   return geometry
 }
 
-export function createScene(host: HTMLElement, fail: () => void) {
+export function createScene(host: HTMLElement, fail: () => void, images: Map<number, HTMLImageElement>) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio, 1.5), 2))
   const canvas = renderer.domElement
@@ -92,7 +92,6 @@ export function createScene(host: HTMLElement, fail: () => void) {
   const materials: THREE.Material[] = [side, paper, belt, shade]
   const geometries: THREE.BufferGeometry[] = [plane, block]
   const faces = new Map<number, THREE.Mesh>()
-  const loader = new THREE.TextureLoader()
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
   let disposed = false
   let frame = 0
@@ -108,20 +107,15 @@ export function createScene(host: HTMLElement, fail: () => void) {
     const cached = faces.get(value)
     if (cached) return cached.clone()
     const note = notes.find(n => n.value === value)!
-    const texture = loader.load(note.url, loaded => {
-      if (disposed) return
-      const { width, height } = loaded.image
-      const corrected = faceGeometry(note.corners, width, height)
-      geometry.copy(corrected)
-      corrected.dispose()
-      draw()
-    }, undefined, () => { if (!disposed) fail() })
+    const image = images.get(value)!
+    const texture = new THREE.Texture(image)
+    texture.needsUpdate = true
     texture.colorSpace = THREE.SRGBColorSpace
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
     textures.push(texture)
-    const geometry = faceGeometry(undefined, 1, 1)
+    const geometry = faceGeometry(note.corners, image.naturalWidth, image.naturalHeight)
     geometries.push(geometry)
-    const material = new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, color: 0xf6f7fb })
+    const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
     materials.push(material)
     const face = new THREE.Mesh(geometry, material)
     faces.set(value, face)
@@ -164,7 +158,7 @@ export function createScene(host: HTMLElement, fail: () => void) {
     start: number
     origin: THREE.Vector3
     angle: number
-    size: number
+    size: THREE.Vector3
   }[] = []
 
   type Landing = { sheet: THREE.Object3D; start: number; z: number; angle: number }
@@ -189,7 +183,7 @@ export function createScene(host: HTMLElement, fail: () => void) {
       group.position.y = origin.y + (camera.top - origin.y) * p + Math.sin(Math.PI * p) * 0.8
       group.rotation.z = angle + 0.55 * p
       group.rotation.y = Math.sin(Math.PI * p) * 0.45
-      group.scale.setScalar(size * (1 - p * 0.75))
+      group.scale.copy(size).multiplyScalar(1 - p * 0.75)
     }
     for (const {group, born, z, angle, x, landings} of items) {
       const p = reduce.matches ? 1 : THREE.MathUtils.clamp((time - born) / 475, 0, 1)
@@ -225,7 +219,7 @@ export function createScene(host: HTMLElement, fail: () => void) {
         scene.attach(group)
         departures.push({
           group, origin: group.position.clone(), angle: group.rotation.z,
-          size: group.scale.x, start: time + 320 + (items.length - 1 - i) * 22,
+          size: group.scale.clone(), start: time + 320 + (items.length - 1 - i) * 22,
         })
       })
       items = []
@@ -239,7 +233,7 @@ export function createScene(host: HTMLElement, fail: () => void) {
       table.clear()
       let z = 0
       items = piles.map((pile, i) => {
-        const depth = pile.count >= 10 ? 0.33 + pile.count * 0.004 : (pile.count - 1) * 0.043
+        const depth = pile.count >= 10 ? 0.28 + 0.08 * Math.log2(pile.count / 10) : (pile.count - 1) * 0.043
         const prior = previous[i]
         const sameNote = prior?.pile.value === pile.value
         const keep = sameNote && prior.pile.count === pile.count
@@ -250,21 +244,22 @@ export function createScene(host: HTMLElement, fail: () => void) {
         table.add(group)
         const loose = pile.count < 10
         const previousCount = sameNote && prior.pile.count < 10 ? prior.pile.count : 0
-        const delay = Math.min(i * 60, 300)
+        const delay = previous.length ? Math.min(i * 60, 300) : 0
         // Loose piles contain a contact shadow followed by the individual sheets.
         const landings = keep ? prior.landings : loose
           ? group.children.slice(1 + previousCount).map((sheet, j) => ({
               sheet, z: sheet.position.z, angle: sheet.rotation.z, start: time + delay + j * 48,
             }))
           : []
-        const born = keep ? prior.born : loose ? time - 500 : time + delay
+        const born = keep ? prior.born : loose || !previous.length ? time - 500 : time + delay
         const item = { group, z, x, angle, born, pile, landings }
         z += depth + (pile.count >= 10 ? 0.095 : 0.065)
         return item
       })
-      table.position.y = -z * 0.35 - 0.04
-      table.scale.setScalar(Math.min(1.11, 4.6 / (2.55 + z * 0.75)))
-      table.position.y *= table.scale.y
+      // Compress depth independently so the top note stays readable at the cap.
+      const depthScale = 1 / (1 + z / 3.6)
+      table.scale.set(1.05, 1.05, depthScale)
+      table.position.y = -z * depthScale * 0.36 - 0.04
     }
     amount = next
     sending = send

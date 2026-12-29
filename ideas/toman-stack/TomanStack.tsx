@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { digits, format, maxAmount, normalize, pilesFor, notes } from './money'
+import { digits, format, fromInput, maxAmount, normalize, pilesFor, notes } from './money'
 import type { createScene } from './scene'
 import styles from './stack.module.css'
 
@@ -19,9 +19,16 @@ function Banknotes({ amount, sending }: { amount: number; sending: boolean }) {
   useEffect(() => {
     let active = true
     const fail = () => { if (active) setFailed(true) }
-    if (!failed) import('./scene').then(({ createScene }) => {
+    if (failed) return
+    const images = notes.map(async note => {
+      const image = new Image()
+      image.src = note.url
+      await image.decode()
+      return [note.value, image] as const
+    })
+    Promise.all([import('./scene'), Promise.all(images)]).then(([{ createScene }, decoded]) => {
       if (active && host.current) {
-        scene.current = createScene(host.current, fail)
+        scene.current = createScene(host.current, fail, new Map(decoded))
         setLoaded(true)
       }
     }).catch(fail)
@@ -35,7 +42,8 @@ function Banknotes({ amount, sending }: { amount: number; sending: boolean }) {
     if (loaded) scene.current?.update(amount, sending)
   }, [amount, sending, loaded])
 
-  const fallback = failed && notes.find(n => n.value === pilesFor(amount)[0]?.value)
+  const preview = !loaded || failed ? pilesFor(amount)[0] : undefined
+  const fallback = preview && notes.find(n => n.value === preview.value)
   return <div ref={host} className={styles.stage} aria-hidden="true">
     {fallback && !sending && <div className={styles.fallback}
       style={{ backgroundImage: 'url(' + fallback.url + ')', backgroundSize:
@@ -51,7 +59,9 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
   const input = useRef<HTMLInputElement>(null)
   const caret = useRef<number | null>(null)
   const busy = status === 'sending'
-  const display = amount ? format(amount) : ''
+  const [draft, setDraft] = useState<number | null>(null)
+  const shown = draft ?? amount
+  const display = shown ? format(shown) : ''
 
   useEffect(() => {
     if (status !== 'sending' && status !== 'done') return
@@ -88,6 +98,7 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
   return <form className={styles.card} dir="rtl" lang="fa" onSubmit={event => {
     event.preventDefault()
     if (busy || amount < 1000) return
+    setDraft(null)
     setStatus('sending')
     onSend?.(amount)
   }}>
@@ -96,13 +107,15 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
       <span className={styles.amountLabel}>مبلغ به تومان</span>
       <input ref={input} dir="ltr" size={1} type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
         aria-label="مبلغ به تومان" readOnly={busy} placeholder="۰" value={display}
+        onBlur={() => setDraft(null)}
         onFocus={e => e.currentTarget.select()}
         onChange={e => {
           const { value, selectionStart } = e.currentTarget
-          const next = digits(value)
-          if (next.length > 12 || Number(next) === amount) return
+          const next = Math.min(maxAmount, Number(digits(value)))
+          if (next === shown) return
           caret.current = digits(value.slice(selectionStart ?? value.length)).length
-          change(Number(next))
+          setDraft(next)
+          change(fromInput(next))
         }}
         onKeyDown={e => {
           const field = e.currentTarget
@@ -117,7 +130,7 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
       {quickAmounts.map(increment => (
         <button key={increment} type="button" disabled={busy || amount + increment > maxAmount}
           aria-label={format(increment) + ' تومان به مبلغ اضافه کن'}
-          onClick={() => change(amount + increment)}>
+          onClick={() => { setDraft(null); change(amount + increment) }}>
           <bdi dir="ltr">+ {format(increment)}</bdi>
         </button>
       ))}
