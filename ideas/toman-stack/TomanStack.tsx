@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { digits, format, normalize, pilesFor, notes } from './money'
+import { digits, format, maxAmount, normalize, pilesFor, notes } from './money'
 import type { createScene } from './scene'
 import styles from './stack.module.css'
 
@@ -8,6 +8,8 @@ export type TomanStackProps = {
   onChange?: (amount: number) => void
   onSend?: (amount: number) => void
 }
+
+const quickAmounts = [100_000, 200_000, 500_000]
 
 function Banknotes({ amount, sending }: { amount: number; sending: boolean }) {
   const host = useRef<HTMLDivElement>(null)
@@ -45,7 +47,7 @@ function Banknotes({ amount, sending }: { amount: number; sending: boolean }) {
 
 export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackProps) {
   const [amount, setAmount] = useState(() => normalize(defaultValue))
-  const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'sent'>('idle')
+  const [status, setStatus] = useState<'idle' | 'sending' | 'done'>('idle')
   const input = useRef<HTMLInputElement>(null)
   const caret = useRef<number | null>(null)
   const busy = status === 'sending'
@@ -54,10 +56,17 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
   useEffect(() => {
     if (status !== 'sending' && status !== 'done') return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const timer = window.setTimeout(() => setStatus(status === 'sending' ? 'done' : 'sent'),
-      status === 'sending' ? (reduced ? 150 : 1600) : 1250)
+    const timer = window.setTimeout(() => {
+      if (status === 'done') {
+        setStatus('idle')
+        return
+      }
+      setAmount(0)
+      setStatus('done')
+      onChange?.(0)
+    }, status === 'sending' ? (reduced ? 150 : 1600) : 1250)
     return () => clearTimeout(timer)
-  }, [status])
+  }, [status, onChange])
 
   function change(next: number) {
     if (next === amount) return
@@ -79,16 +88,12 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
   return <form className={styles.card} dir="rtl" lang="fa" onSubmit={event => {
     event.preventDefault()
     if (busy || amount < 1000) return
-    if (status === 'done' || status === 'sent') {
-      change(0)
-      input.current?.focus()
-      return
-    }
     setStatus('sending')
     onSend?.(amount)
   }}>
     <Banknotes amount={amount} sending={status !== 'idle'} />
     <label className={styles.amount} style={{ fontSize: Math.min(9.6, 79 / Math.max(1, display.length)) + 'cqw' }}>
+      <span className={styles.amountLabel}>مبلغ به تومان</span>
       <input ref={input} dir="ltr" size={1} type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
         aria-label="مبلغ به تومان" readOnly={busy} placeholder="۰" value={display}
         onFocus={e => e.currentTarget.select()}
@@ -107,12 +112,19 @@ export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackPro
           if (e.key === 'Delete' && display[pos] === '٬') field.setSelectionRange(pos+1, pos+1)
         }}
       />
-      <span aria-hidden="true">{display || '۰'}</span>
-      <small>تومان</small>
     </label>
-    <button type="submit" className={styles.send} disabled={busy || status === 'done' || amount < 1000}
-      data-empty={amount < 1000} aria-busy={busy} aria-live="polite">
-      {status === 'sending' ? 'در حال ارسال…' : status === 'done' ? 'انجام شد ✓' : status === 'sent' ? 'انتقال جدید' :
+    <div className={styles.quickAmounts} role="group" aria-label="افزایش مبلغ به تومان">
+      {quickAmounts.map(increment => (
+        <button key={increment} type="button" disabled={busy || amount + increment > maxAmount}
+          aria-label={format(increment) + ' تومان به مبلغ اضافه کن'}
+          onClick={() => change(amount + increment)}>
+          <bdi dir="ltr">+ {format(increment)}</bdi>
+        </button>
+      ))}
+    </div>
+    <button type="submit" className={styles.send} disabled={busy || amount < 1000}
+      data-empty={status === 'idle' && amount < 1000} aria-busy={busy} aria-live="polite">
+      {status === 'sending' ? 'در حال ارسال…' : status === 'done' ? 'ارسال شد ✓' :
         <>
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 3 3 10.5l7.5 3L14 21 21 3ZM10.5 13.5 21 3"/>

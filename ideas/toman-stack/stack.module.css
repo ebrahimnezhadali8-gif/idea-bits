@@ -4,6 +4,8 @@
   --blue: #1164f9;
   --panel: #fff;
   --border: #e5e9f0;
+  --chip: #f0f5ff;
+  --chip-ink: #174b9f;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -13,7 +15,7 @@
   padding: 12px clamp(14px, 3vw, 20px) 20px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 27%;
-  grid-template-areas: "amount stack" "send send";
+  grid-template-areas: "amount stack" "quick quick" "send send";
   align-items: center;
   row-gap: 10px;
   color: var(--ink);
@@ -28,6 +30,8 @@
   --muted: #a5b2c6;
   --panel: #1c2331;
   --border: #333e50;
+  --chip: #273856;
+  --chip-ink: #c6ddff;
 }
 .stage {
   grid-area: stack;
@@ -44,12 +48,9 @@
   isolation: isolate;
   line-height: 1.45;
   display: grid;
-  grid-template-columns: minmax(0, auto) auto;
-  align-items: baseline;
-  justify-content: center;
+  grid-template-columns: minmax(0, 1fr);
   font-weight: 760;
   cursor: text;
-  gap: 2cqw;
   font-variant-numeric: tabular-nums;
 }
 .amount::before {
@@ -62,25 +63,53 @@
   opacity: .78;
   filter: blur(10px);
 }
-.amount input, .amount span { grid-area: 1/1; min-width: 0; font: inherit; letter-spacing: -.02em }
-.amount span { visibility: hidden; padding: 0 3px; direction: ltr }
+.amountLabel {
+  font-size: min(4.5cqw, 15px);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
 .amount input {
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
+  font: inherit;
+  letter-spacing: -.02em;
   text-align: center;
   border: 0;
-  padding: 0;
-  background: transparent;
+  padding: 0 4px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border-bottom: 1px solid var(--border);
   outline: none;
   color: var(--ink);
   caret-color: var(--blue);
   border-radius: 5px;
 }
 .amount input:focus-visible { box-shadow: 0 2px var(--blue) }
-.amount small { font-size: min(4.6cqw,18px); font-weight: 500; color: var(--muted) }
-.amount input, .amount small {
+.amount input, .amountLabel {
   text-shadow: 0 0 3px var(--panel), 0 0 6px var(--panel), 0 0 10px var(--panel);
 }
+.quickAmounts {
+  grid-area: quick;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.quickAmounts button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 3px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--chip);
+  color: var(--chip-ink);
+  font: 650 min(4.7cqw, 16px) 'Vazirmatn Variable', Tahoma, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.quickAmounts button:hover:enabled { border-color: var(--blue) }
+.quickAmounts button:disabled { color: var(--muted); cursor: default }
+.quickAmounts button:focus-visible { outline: 2px solid #5f9aff; outline-offset: 2px }
 .send {
   grid-area: send;
   cursor: pointer;
