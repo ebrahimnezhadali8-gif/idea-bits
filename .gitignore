@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.check/
+images/
+exports/
+.agents/
+.codestudio/
+.qoder/
+skills-lock.json

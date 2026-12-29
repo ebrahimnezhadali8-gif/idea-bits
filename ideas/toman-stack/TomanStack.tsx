@@ -1,0 +1,124 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { digits, format, normalize, pilesFor, notes } from './money'
+import type { createScene } from './scene'
+import styles from './stack.module.css'
+
+export type TomanStackProps = {
+  defaultValue?: number
+  onChange?: (amount: number) => void
+  onSend?: (amount: number) => void
+}
+
+function Banknotes({ amount, sending }: { amount: number; sending: boolean }) {
+  const host = useRef<HTMLDivElement>(null)
+  const scene = useRef<ReturnType<typeof createScene> | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    let active = true
+    const fail = () => { if (active) setFailed(true) }
+    if (!failed) import('./scene').then(({ createScene }) => {
+      if (active && host.current) {
+        scene.current = createScene(host.current, fail)
+        setLoaded(true)
+      }
+    }).catch(fail)
+    return () => {
+      active = false
+      scene.current?.dispose()
+      scene.current = null
+    }
+  }, [failed])
+  useEffect(() => {
+    if (loaded) scene.current?.update(amount, sending)
+  }, [amount, sending, loaded])
+
+  const fallback = failed && notes.find(n => n.value === pilesFor(amount)[0]?.value)
+  return <div ref={host} className={styles.stage} aria-hidden="true">
+    {fallback && !sending && <div className={styles.fallback}
+      style={{ backgroundImage: 'url(' + fallback.url + ')', backgroundSize:
+        fallback.value === 1_000_000 ? '109% 268%' : fallback.value === 500_000 ? '102% 220%' :
+        fallback.value === 200_000 || fallback.value === 50_000 ? '102% 220%' : '100% 100%',
+        backgroundPosition: fallback.value === 1_000_000 ? 'center' : 'center 5%' }} />}
+  </div>
+}
+
+export function TomanStack({ defaultValue = 0, onChange, onSend }: TomanStackProps) {
+  const [amount, setAmount] = useState(() => normalize(defaultValue))
+  const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'sent'>('idle')
+  const input = useRef<HTMLInputElement>(null)
+  const caret = useRef<number | null>(null)
+  const busy = status === 'sending'
+  const display = amount ? format(amount) : ''
+
+  useEffect(() => {
+    if (status !== 'sending' && status !== 'done') return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const timer = window.setTimeout(() => setStatus(status === 'sending' ? 'done' : 'sent'),
+      status === 'sending' ? (reduced ? 150 : 1600) : 1250)
+    return () => clearTimeout(timer)
+  }, [status])
+
+  function change(next: number) {
+    if (next === amount) return
+    setStatus('idle')
+    setAmount(next)
+    onChange?.(next)
+  }
+
+  useLayoutEffect(() => {
+    if (caret.current === null) return
+    let pos = display.length
+    while (pos > 0 && caret.current > 0) {
+      if (digits(display[--pos])) caret.current--
+    }
+    input.current?.setSelectionRange(pos, pos)
+    caret.current = null
+  }, [display])
+
+  return <form className={styles.card} dir="rtl" lang="fa" onSubmit={event => {
+    event.preventDefault()
+    if (busy || amount < 1000) return
+    if (status === 'done' || status === 'sent') {
+      change(0)
+      input.current?.focus()
+      return
+    }
+    setStatus('sending')
+    onSend?.(amount)
+  }}>
+    <Banknotes amount={amount} sending={status !== 'idle'} />
+    <label className={styles.amount} style={{ fontSize: Math.min(9.6, 79 / Math.max(1, display.length)) + 'cqw' }}>
+      <input ref={input} dir="ltr" size={1} type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
+        aria-label="مبلغ به تومان" readOnly={busy} placeholder="۰" value={display}
+        onFocus={e => e.currentTarget.select()}
+        onChange={e => {
+          const { value, selectionStart } = e.currentTarget
+          const next = digits(value)
+          if (next.length > 12 || Number(next) === amount) return
+          caret.current = digits(value.slice(selectionStart ?? value.length)).length
+          change(Number(next))
+        }}
+        onKeyDown={e => {
+          const field = e.currentTarget
+          const pos = field.selectionStart ?? 0
+          if (field.selectionEnd !== pos) return
+          if (e.key === 'Backspace' && display[pos-1] === '٬') field.setSelectionRange(pos-1, pos-1)
+          if (e.key === 'Delete' && display[pos] === '٬') field.setSelectionRange(pos+1, pos+1)
+        }}
+      />
+      <span aria-hidden="true">{display || '۰'}</span>
+      <small>تومان</small>
+    </label>
+    <button type="submit" className={styles.send} disabled={busy || status === 'done' || amount < 1000}
+      data-empty={amount < 1000} aria-busy={busy} aria-live="polite">
+      {status === 'sending' ? 'در حال ارسال…' : status === 'done' ? 'انجام شد ✓' : status === 'sent' ? 'انتقال جدید' :
+        <>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 3 3 10.5l7.5 3L14 21 21 3ZM10.5 13.5 21 3"/>
+          </svg>
+          ارسال {amount ? format(amount) + ' تومان' : 'مبلغ'}
+        </>}
+    </button>
+  </form>
+}
